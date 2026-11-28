@@ -6,12 +6,14 @@
 #include <stdint.h>
 #include "compat.h"
 
-#define APP_VERSION "0.7-beta1"
+#define APP_VERSION "0.7-beta2"
 #define RX_CHUNK 640    /* 80 ms hang: 8 kHz, mu-law */
 #define WF_BINS 512
 #define MENU_MAX 16
 
 /* --- beállítások --- */
+typedef struct { char *p; size_t n, cap; } sb_t;
+
 typedef struct {
     char cat_port[256];   /* üres: automatikus keresés */
     char ptt_port[256];   /* üres: a CAT-port párja */
@@ -34,7 +36,13 @@ typedef struct {
     char aplay[200];
     _Atomic int lang_en;  /* 1: angol felület és üzenetek */
     int  tls_port;
+    /* a g_cfg_mx védi: hívójel, DX-cluster, CW-üzenetek */
+    char call[16];
+    char cluster[128];    /* host:port */
+    int  cluster_on;
+    char cwmsg[8][64];
 } config_t;
+extern pthread_mutex_t g_cfg_mx;
 extern config_t g_cfg;
 /* Kétnyelvű szöveg: a két változat formátuma azonos kell legyen */
 #define TR(hu, en) (g_cfg.lang_en ? (en) : (hu))
@@ -43,6 +51,15 @@ extern _Atomic int g_stop;
 void config_load(void);
 void config_save(void);
 void config_new_pin(void);
+void cfg_set_text(char *field, size_t cap, const char *v);   /* g_cfg_mx alatt, majd ment */
+
+/* --- DX-cluster (dx.c) --- */
+void dx_start(void);
+void dx_stop(void);
+void dx_restart(void);
+unsigned dx_seq(void);
+void dx_status(char *out, size_t cap);
+void dx_json(sb_t *b);
 
 /* --- naplózás és segédfüggvények --- */
 #define LOG_LINES 80
@@ -69,7 +86,8 @@ typedef enum {
     OP_NONE, OP_FREQ_A, OP_FREQ_B, OP_MODE, OP_BAND, OP_LEVEL, OP_FUNC,
     OP_AGC, OP_WIDTH, OP_SWAP, OP_A2B, OP_B2A, OP_SPLIT, OP_CLAR,
     OP_CLAR_CLEAR, OP_CLAR_STEP, OP_PTT_METHOD, OP_PTT_TEST, OP_MENU_READ,
-    OP_PTT_SYNC, OP_MENU_SWEEP, OP_MENU_APPLY, OP_MEM_READ, OP_MEM_WRITE, OP_MEM_RECALL, OP_FILT, OP_POWER
+    OP_PTT_SYNC, OP_MENU_SWEEP, OP_MENU_APPLY, OP_MEM_READ, OP_MEM_WRITE, OP_MEM_RECALL, OP_FILT, OP_POWER,
+    OP_KEY_SPEED, OP_BKIN
 } op_t;
 
 /* --- a rádió állapota --- */
@@ -98,6 +116,9 @@ typedef struct {
     int  width_idx, narrow;
     int  ft[FT_COUNT];
     int  pitch;
+    int  wpm, bkin;       /* KS, BI */
+    int  cwmem;           /* EX0407: 0 szöveg, 1 üzenet, -1 nem ismert */
+    int  cw_busy, cw_left;/* CW-szöveg küldése folyik, hátralévő karakterek */
 
     int  keyed;           /* a program tartja adásban */
     int  ptt_drops;
@@ -124,6 +145,9 @@ int  rig_do(op_t op, long long a, long long b);
 /* PTT-forrás tartása. A deadline 0: nincs határidő, különben ms-ban */
 void rig_hold(int source, int on, int lease_ms);
 void rig_set_mode_lock(int on);
+/* CW-szöveg küldése a rádió billentyűzőjével (KM1 + KY6) */
+int  rig_cw_send(const char *text);
+void rig_cw_stop(void);
 void rig_set_tx_max(int seconds);
 void rig_cfg_get(int *ptt, int *lock, int *txm, char *dev, size_t cap);
 void rig_cfg_set_dev(const char *dev);
@@ -151,7 +175,6 @@ void rig_job(const char *name, int i, int n);
 void rig_bump(void);
 
 /* menük, profilok, memóriák */
-typedef struct { char *p; size_t n, cap; } sb_t;
 void sb_add(sb_t *b, const char *fmt, ...) __attribute__((format(PRINTF_FMT, 2, 3)));
 void menu_init(void);
 void menu_on_connect(void);

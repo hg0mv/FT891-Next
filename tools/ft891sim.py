@@ -34,7 +34,8 @@ class Rig:
         s.fl = dict(NR=0, NB=0, BC=0, PA=0, RA=0, PR=0, LK=0)
         s.gt = 4; s.na = 0; s.sh = 14
         s.on = not a.off; s.last_rx = 0
-        s.kp = 40; s.isv = '0+0000'; s.bp = {'0': '000', '1': '150'}
+        s.kp = 40; s.ks = 20; s.bi = 1; s.km = {}; s.played = []
+        s.isv = '0+0000'; s.bp = {'0': '000', '1': '150'}
         s.co = {'0': '0000', '1': '1000', '2': '0000', '3': '0025'}
         s.ex = {'0506':'3','0507':'2','0508':'0','0707':'2','0801':'1','0809':'1','0810':'0',
                 '0812':'0','1011':'0','1105':'0','1108':'0','1801':'0115','1802':'0112','1803':'0108'}
@@ -111,6 +112,17 @@ class Rig:
         elif k == 'KP':
             if p: s.kp = int(p)
             else: out = f'KP{s.kp:02d};'
+        elif k == 'KS':
+            if p: s.ks = int(p)
+            else: out = f'KS{s.ks:03d};'
+        elif k == 'BI':
+            if p: s.bi = int(p)
+            else: out = f'BI{s.bi};'
+        elif k == 'KM':
+            if len(p) > 1 and p.endswith('}'): s.km[p[0]] = p[1:-1][:50]
+            elif len(p) == 1: out = f"KM{p}{s.km.get(p, '')}}};"
+        elif k == 'KY':
+            if p in ('6', '7', '8', '9', 'A'): s.played.append(s.km.get(str(int(p, 16) - 5), ''))
         elif k == 'IS':
             if len(p) > 1: s.isv = p[1:]
             else: out = f'IS0{s.isv};'
@@ -196,7 +208,7 @@ def main():
         if a.state_file:
             with open(a.state_file + '.new', 'w') as f:
                 f.write(repr(dict(fa=rig.fa, fb=rig.fb, md=rig.md, tx=rig.tx, ex=rig.ex, ai=rig.ai,
-                                  sh=rig.sh, na=rig.na, split=rig.split, lv=rig.lv, fl=rig.fl, power=rig.on, mem=rig.mem, ch=rig.ch, isv=rig.isv, bp=rig.bp, co=rig.co)))
+                                  sh=rig.sh, na=rig.na, split=rig.split, lv=rig.lv, fl=rig.fl, power=rig.on, mem=rig.mem, ch=rig.ch, isv=rig.isv, bp=rig.bp, co=rig.co, bi=rig.bi, ks=rig.ks, km=rig.km, played=rig.played)))
             os.replace(a.state_file + '.new', a.state_file)
         if not r: continue
         try: d = os.read(m, 256)

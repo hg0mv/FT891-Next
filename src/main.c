@@ -104,6 +104,11 @@ int main(int argc, char **argv) {
         while (f && fgets(line, sizeof line, f)) if (!strncmp(line, "lang=", 5)) had = 1;
         if (f) fclose(f);
         int sys_en = g_cfg.lang_en;
+        /* alapértékek; a config felülírja őket */
+        snprintf(g_cfg.cluster, sizeof g_cfg.cluster, "dxc.ve7cc.net:23");
+        static const char *const CWDEF[8] = {"CQ CQ CQ DE {MY} {MY} K", "{DX} DE {MY} TU 5NN", "{DX} TU 73", "{MY}",
+                                             "QRZ?", "AGN?", "", ""};
+        for (int i = 0; i < 8; i++) snprintf(g_cfg.cwmsg[i], sizeof g_cfg.cwmsg[i], "%s", CWDEF[i]);
         config_load();
         if (!had) g_cfg.lang_en = sys_en;
     }
@@ -124,6 +129,7 @@ int main(int argc, char **argv) {
     rig_start();
     if (g_cfg.rig_port > 0) rigsrv_start();
     audio_start();
+    dx_start();
     web_start();
     web_print_urls();
 #ifndef _WIN32
@@ -132,6 +138,7 @@ int main(int argc, char **argv) {
     while (!g_stop) sleep_ms(200);   /* a Ctrl+C-t a compat.c kezelője jelzi */
 #endif
     log_msg(TR("Leállítás", "Shutting down"));
+    dx_stop();
     rig_stop();
     return 0;
 }

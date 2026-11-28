@@ -4,7 +4,7 @@ A standalone control program for the Yaesu FT-891 on Linux. One background progr
 radio's CAT port; you control it from a web browser on the same computer, from your phone,
 and from other ham radio programs at the same time.
 
-**Status:** version 0.7-beta1 (Windows build in testing). Rig control, menus, memories, waterfall, filters and remote audio are
+**Status:** version 0.7-beta2 (Windows build, CW text and DX cluster in testing). Rig control, menus, memories, waterfall, filters and remote audio are
 tested on air with a real FT-891. The SSTV decoder is tested with generated signals only;
 on-air reports are welcome.
 
@@ -35,6 +35,11 @@ with `--lang en` / `--lang hu`. The choice is saved.
   the radio during PTT.
 - **SSTV decoder**: Scottie, Martin, Robot and PD modes, VIS detection, slant correction,
   PNG gallery.
+- **CW text**: type text or use eight stored messages (F1-F8, with {MY} and {DX}); the
+  radio's own keyer sends it. Speed and break-in from the interface.
+- **DX cluster**: spots for the current band in a list and as callsign markers on the
+  waterfall; one click tunes to a spot.
+- **Phone app**: the interface can be installed to the phone's home screen (PWA).
 - **Power on/off** over CAT.
 - **Safety**: web PTT drops within 1.2 s when the connection is lost, TX time limit,
   CAT PTT drop detection, no menu writes during TX.
@@ -154,6 +159,31 @@ The SSTV tab listens for a VIS header and shows the picture line by line on ever
 interface. Pictures are saved as PNG to `~/.config/ft891ctl/sstv` (last 50 kept). Supported
 modes: Scottie 1, 2, DX, Martin 1, 2, Robot 36, 72, PD 50, 90, 120, 160, 180, 240, 290.
 A mode can also be started by hand when the VIS was missed.
+
+## CW text
+
+The CW tab sends typed text and stored messages with the radio's own keyer. The program loads
+the text into the radio's CW memory 1 (`KM1`) and plays it (`KY6`), in pieces of up to 49
+characters, so the text stored in that memory is overwritten.
+
+- Menu **04-07 CW MEMORY 1** must be **TEXT**; the interface warns otherwise.
+- **Break-in** must be on for the radio to transmit; without it you hear only the sidetone.
+- `{MY}` is your callsign (Settings tab), `{DX}` the other station's callsign field.
+- **Stop** (or Esc) clears the waiting text and switches break-in off until the current piece
+  ends, then back on.
+
+## DX cluster
+
+On the Settings tab enter your callsign and a cluster's telnet address (default
+`dxc.ve7cc.net:23`) and switch it on. Spots of the last 30 minutes for the current band appear
+on the Operate tab; click one to tune. Spots inside the receiver passband are also marked on
+the waterfall.
+
+## Phone app
+
+Over HTTPS (for example with `tailscale serve`) the browser offers to install the interface as
+an app; on the Settings tab an **Install as app** button appears when this is possible. Over the
+self-signed certificate some browsers offer only a home screen shortcut.
 
 ## Power on
 

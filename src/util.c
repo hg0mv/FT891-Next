@@ -153,10 +153,27 @@ void config_load(void) {
             else if (!strcmp(line, "last_baud")) g_cfg.last_baud = atoi(v);
             else if (!strcmp(line, "lang")) g_cfg.lang_en = strcmp(v, "hu") != 0;
             else if (!strcmp(line, "audio_dev")) snprintf(g_cfg.audio_dev, sizeof g_cfg.audio_dev, "%s", v);
+            else if (!strcmp(line, "call")) snprintf(g_cfg.call, sizeof g_cfg.call, "%s", v);
+            else if (!strcmp(line, "cluster")) snprintf(g_cfg.cluster, sizeof g_cfg.cluster, "%s", v);
+            else if (!strcmp(line, "cluster_on")) g_cfg.cluster_on = atoi(v);
+            else if (!strncmp(line, "cwmsg", 5) && line[5] >= '1' && line[5] <= '8' && !line[6])
+                snprintf(g_cfg.cwmsg[line[5] - '1'], sizeof g_cfg.cwmsg[0], "%s", v);
         }
         fclose(f);
     }
     if (!g_cfg.pin[0]) config_new_pin();
+}
+
+pthread_mutex_t g_cfg_mx = PTHREAD_MUTEX_INITIALIZER;
+
+void cfg_set_text(char *field, size_t cap, const char *v) {
+    pthread_mutex_lock(&g_cfg_mx);
+    size_t k = 0;
+    for (; *v && k + 1 < cap; v++)          /* a configsorba nem kerülhet sortörés */
+        if ((unsigned char)*v >= 32 && *v != '"' && *v != '\\') field[k++] = *v;
+    field[k] = 0;
+    pthread_mutex_unlock(&g_cfg_mx);
+    config_save();
 }
 
 void config_new_pin(void) {
@@ -175,6 +192,10 @@ void config_save(void) {
     FILE *f = fdopen(fd, "w");
     fprintf(f, "pin=%s\nlang=%s\nptt_method=%d\nmode_lock=%d\ntx_max_s=%d\nlast_baud=%d\naudio_dev=%s\n",
             g_cfg.pin, g_cfg.lang_en ? "en" : "hu", g_cfg.ptt_method, g_cfg.mode_lock, g_cfg.tx_max_s, g_cfg.last_baud, g_cfg.audio_dev);
+    pthread_mutex_lock(&g_cfg_mx);
+    fprintf(f, "call=%s\ncluster=%s\ncluster_on=%d\n", g_cfg.call, g_cfg.cluster, g_cfg.cluster_on);
+    for (int i = 0; i < 8; i++) fprintf(f, "cwmsg%d=%s\n", i + 1, g_cfg.cwmsg[i]);
+    pthread_mutex_unlock(&g_cfg_mx);
     fclose(f);
     rename_replace(tmp, path);
 }

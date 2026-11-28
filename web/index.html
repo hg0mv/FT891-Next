@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#30353a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#30353a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>FT-891 vezérlő</title>
@@ -73,7 +77,7 @@ button,input,select{font:inherit;color:inherit}
 .lab{font-size:14px;color:var(--ink-dim);margin:10px 0 5px}
 .lab:first-child{margin-top:0}
 
-nav{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;border-bottom:2px solid var(--key-edge)}
+nav{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;border-bottom:2px solid var(--key-edge)}
 @media (max-width:520px){nav{grid-template-columns:repeat(4,1fr)}}
 nav button{flex:1;background:none;border:0;padding:11px 4px;cursor:pointer;color:var(--ink-dim);font-weight:600;min-height:44px}
 nav button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--lcd-hi)}
@@ -98,6 +102,23 @@ pre{background:var(--chassis-low);padding:8px;border-radius:5px;max-height:240px
 .hint{font-size:14px;color:var(--ink-dim);margin:6px 0 0}
 
 /* PTT: telefonon a hüvelykujj alatt */
+.dxl{display:grid;gap:2px;max-height:330px;overflow:auto}
+.dx{display:grid;grid-template-columns:84px minmax(80px,auto) 1fr 44px;gap:8px;align-items:baseline;text-align:left;
+  background:none;border:0;border-bottom:1px solid #fff1;padding:8px 4px;cursor:pointer;min-height:44px;color:var(--ink)}
+.dx:hover{background:#fff1}
+.dx b{font-variant-numeric:tabular-nums;color:var(--lcd-hi);font-weight:600}
+.dx i{font-style:normal;color:var(--ink-dim);font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dx small{color:var(--ink-dim);text-align:right;font-variant-numeric:tabular-nums}
+.dx.here{box-shadow:inset 3px 0 0 var(--lcd-hi)}
+.wfdx{position:absolute;inset:0;pointer-events:none}
+.wfdx span{position:absolute;top:2px;transform:translateX(-50%);font-size:12px;line-height:1.2;padding:1px 4px;border-radius:3px;
+  background:#272b2fd9;color:var(--lcd-hi);white-space:nowrap;border-bottom:2px solid var(--lcd-hi)}
+.cwm{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cwm .k{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px}
+.cwm .k small{display:block;color:var(--ink-dim);font-size:12px}
+@media (max-width:520px){.cwm{grid-template-columns:repeat(2,1fr)}.dx{grid-template-columns:76px auto 1fr 40px}}
+.cwed{display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:center}
+.warn{color:var(--warn)}
 .job{height:6px;background:var(--key-edge);border-radius:3px;overflow:hidden}
 .job i{display:block;height:100%;background:var(--lcd-hi);width:0}
 .tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
@@ -216,7 +237,7 @@ dialog .k{width:100%;margin-top:10px}
     <div class="tools" id="micf" hidden><button class="k" id="micfb"></button></div>
     <div class="tools" id="pwrq" hidden><button class="k" id="pwrqb">Rádió bekapcsolása</button></div>
     <div id="wfw" hidden>
-      <div class="wf" id="wf"><canvas id="wfc" width="512" height="150" aria-label="Vízesés, kattintásra hangol"></canvas><div class="pb" id="wfpb"></div><div class="nl" id="wfnl" hidden></div></div>
+      <div class="wf" id="wf"><canvas id="wfc" width="512" height="150" aria-label="Vízesés, kattintásra hangol"></canvas><div class="pb" id="wfpb"></div><div class="nl" id="wfnl" hidden></div><div class="wfdx" id="wfdx"></div></div>
       <div class="axis"><span style="left:0">0</span><span style="left:16.667%">500</span><span style="left:33.333%">1000</span><span style="left:50%">1500</span><span style="left:66.667%">2000</span><span style="left:83.333%">2500</span><span style="left:100%">3000 Hz</span></div>
     </div>
     <p class="hint" id="wfmsg" hidden></p>
@@ -231,6 +252,7 @@ dialog .k{width:100%;margin-top:10px}
       <button role="tab" aria-selected="true" data-tab="t1">Üzem</button>
       <button role="tab" aria-selected="false" data-tab="t2">Vétel</button>
       <button role="tab" aria-selected="false" data-tab="t3">Szintek</button>
+      <button role="tab" aria-selected="false" data-tab="t8">CW</button>
       <button role="tab" aria-selected="false" data-tab="t5">Menü</button>
       <button role="tab" aria-selected="false" data-tab="t6">Memória</button>
       <button role="tab" aria-selected="false" data-tab="t7">SSTV</button>
@@ -270,6 +292,9 @@ dialog .k{width:100%;margin-top:10px}
         <button class="k" data-cmd="clarstep 10">+10 Hz</button>
         <button class="k" data-cmd="clarclr">Nullázás</button>
       </div>
+      <div class="lab">DX-cluster spotok ezen a sávon</div>
+      <div class="dxl" id="dxl"></div>
+      <p class="hint" id="dxh"></p>
     </section>
     <section class="tab" id="t2" hidden>
       <div class="lab">Áteresztősáv</div>
@@ -344,6 +369,26 @@ dialog .k{width:100%;margin-top:10px}
       <div id="memw"></div>
       <div class="bar2" id="membar" hidden><span id="memcount"></span><button class="k" id="memwrite">Írás a rádióba</button><button class="k" id="memdrop">Elvetés</button></div>
     </section>
+    <section class="tab" id="t8" hidden>
+      <p class="hint warn" id="cwwarn" hidden></p>
+      <div class="lab">Szöveg</div>
+      <div class="row"><input class="txt" id="cwt" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="400" placeholder="Írd be, Enterrel küldöd"><button class="k" id="cwsend">Küldés</button></div>
+      <div class="row" style="margin-top:6px"><span class="hint" id="cwst" style="margin:0"></span><button class="k" id="cwstop">Stop</button></div>
+      <div class="lab">Az ellenállomás hívójele ({DX})</div>
+      <input class="txt" id="cwdx" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="15">
+      <div class="lab">Tárolt üzenetek (F1–F8)</div>
+      <div class="cwm" id="cwm"></div>
+      <button class="k" id="cwedit" style="margin-top:6px">Üzenetek szerkesztése</button>
+      <div id="cwed" hidden>
+        <div class="cwed" id="cwedl"></div>
+        <button class="k" id="cwsave" style="margin-top:6px">Üzenetek mentése</button>
+      </div>
+      <div class="lab">Sebesség</div>
+      <div class="row"><input type="range" id="cwks" min="4" max="60" style="flex:1" aria-label="Sebesség"><span id="cwksv" style="min-width:64px;text-align:right"></span></div>
+      <div class="lab">Break-in</div>
+      <button class="k" id="cwbi">Break-in</button>
+      <p class="hint">A szöveget a rádió saját billentyűzője adja: a program a rádió 1. CW-memóriájába tölti, majd lejátssza, ezért az ott tárolt szöveg felülíródik. A {MY} a Beállításban megadott hívójeled, a {DX} a fenti mező.</p>
+    </section>
     <section class="tab" id="t7" hidden>
       <div class="tools">
         <button class="k" id="ssw">Figyelés</button>
@@ -364,6 +409,17 @@ dialog .k{width:100%;margin-top:10px}
     <section class="tab" id="t4" hidden>
       <div class="lab">Nyelv · Language</div>
       <div class="g g3" id="langs"><button class="k" data-lng="0" lang="hu">Magyar</button><button class="k" data-lng="1" lang="en">English</button></div>
+      <div class="lab">Hívójel</div>
+      <div class="row"><input class="txt" id="mycall" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="15"><button class="k" id="mycallset">Mentés</button></div>
+      <div class="lab">DX-cluster</div>
+      <div class="row"><input class="txt" id="clhost" autocomplete="off" spellcheck="false" maxlength="120" placeholder="cím:port"><button class="k" id="clset">Mentés</button></div>
+      <div class="row" style="margin-top:6px"><span class="hint" id="clst" style="margin:0"></span><button class="k" id="clon">Be</button></div>
+      <p class="hint">A cluster telnetes címe, például dxc.ve7cc.net:23. Bejelentkezéskor a hívójeledet küldi a program.</p>
+      <div id="instw" hidden>
+        <div class="lab">Telepítés</div>
+        <button class="k" id="inst">Telepítés alkalmazásként</button>
+        <p class="hint">A felület ikonként kerül a kezdőképernyőre, és böngészősáv nélkül nyílik meg.</p>
+      </div>
       <div class="lab">Rádió</div>
       <button class="k" id="pwr">Rádió kikapcsolása</button>
       <div class="lab">Hangkártya</div>
@@ -410,7 +466,7 @@ dialog .k{width:100%;margin-top:10px}
 "use strict";
 const EN=document.documentElement.lang==="en";
 const L=(hu,en)=>EN?en:hu;
-const DICT={"Nincs kapcsolat a géppel, újracsatlakozás folyamatban.": "No connection to the computer, reconnecting.", "Zár": "Lock", "VFO A frekvencia": "VFO A frequency", "Teljesítmény": "Power", "Lefelé hangolás": "Tune down", "Hangolószalag: húzd oldalra, vagy használd a nyilakat": "Tuning strip: drag sideways or use the arrow keys", "Felfelé hangolás": "Tune up", "Hangolási lépés": "Tuning step", "Beírás": "Enter", "Vízesés": "Waterfall", "Kattintás: hangolás": "Click: tune", "Hang": "Audio", "Mikrofon": "Mic", "Gép hangereje": "Computer volume", "Mikrofonszint": "Mic level", "Rádió bekapcsolása": "Power on radio", "Vízesés, kattintásra hangol": "Waterfall, click to tune", "Frekvencia MHz-ben, pl. 14.074": "Frequency in MHz, e.g. 14.074", "Hangolás": "Tune", "Üzem": "Operate", "Vétel": "Receive", "Szintek": "Levels", "Menü": "Menu", "Memória": "Memory", "Beállítás": "Settings", "Oldalsáv": "Sideband", "Automatikus": "Automatic", "Mód": "Mode", "Sáv": "Band", "Be": "On", "Nullázás": "Clear", "Áteresztősáv": "Passband", "Szűrőszélesség": "Filter width", "Szélesség": "Width", "Finomhangolás": "Fine tuning", "Zajcsökkentés": "Noise reduction", "Zajzár (NB)": "Noise blanker (NB)", "Bemenet": "Input", "Előerősítő": "Preamp", "Tárcsazár": "Dial lock", "Ki": "Off", "Gyors": "Fast", "Közép": "Mid", "Lassú": "Slow", "Adás": "Transmit", "Processzor": "Processor", "Mikrofon-EQ": "Mic EQ", "Mikrofon-EQ beállítása": "Mic EQ settings", "Normál": "Normal", "Processzorral": "With processor", "Az EQ-változások még nincsenek a rádióban": "EQ changes are not in the radio yet", "Írás a rádióba": "Write to radio", "Elvetés": "Discard", "A görbe közelítő, a tényleges hangot adás közben hallgasd vissza.": "The curve is approximate; listen to the real sound while transmitting.", "Profilok": "Profiles", "Új profil neve": "New profile name", "Csoport mentése profilként": "Save group as profile", "Menük": "Menus", "Keresés névben vagy leírásban": "Search name or description", "Csoport": "Group", "Beolvasás": "Read all", "Áttekintés": "Review", "Mentések": "Backups", "Minden írás előtt automatikusan mentés készül, az utolsó 20 marad meg.": "A backup is made before every write; the last 20 are kept.", "CSV letöltése": "Download CSV", "CSV betöltése": "Load CSV", "Üresek mutatása": "Show empty", "A rádió CAT-parancsaival csatornát törölni nem lehet, csak felülírni. A kihangsúlyozott sorok még nincsenek a rádióban.": "Channels cannot be deleted over CAT, only overwritten. Highlighted rows are not in the radio yet.", "Figyelés": "Listen", "SSTV-kép": "SSTV picture", "Kézi indítás, ha az elejét nem fogta a program": "Manual start, if the start of the picture was missed", "SSTV-mód": "SSTV mode", "Indítás": "Start", "Leállítás": "Stop", "Hallgasd az SSTV-frekvenciát, például a 14,230 MHz-et USB-n. A hangkártyát a Beállítás fülön választhatod ki. Adás közben a vétel leáll.": "Tune to an SSTV frequency, for example 14.230 MHz USB. Choose the sound card on the Settings tab. Reception stops while transmitting.", "Mentett képek": "Saved pictures", "Rádió": "Radio", "Rádió kikapcsolása": "Power off radio", "Hangkártya": "Sound card", "Nincs kiválasztva": "Not selected", "Ez a vízesés, a hang és a mikrofon eszköze. Ha a PSK- vagy SSTV-program is használja, a dsnoop kezdetű eszközt válaszd.": "Used for the waterfall, audio and microphone. If a PSK or SSTV program uses it too, choose the device starting with dsnoop.", "PTT módja": "PTT method", "PTT-teszt": "PTT test", "Teszt: 1 mp adás": "Test: 1 s transmit", "A Mikrofon gombbal a gép vagy a telefon hangja megy adásba. Enélkül az adásgomb a rádió saját hangbemenetét kapcsolja adásba.": "With the Mic button on, the computer or phone microphone is transmitted. Without it, the transmit button keys the radio with its own audio input.", "Külső programok": "Other programs", "Módzár": "Mode lock", "Bekapcsolva a külső programok (pl. WSJT-X) nem válthatnak módot. Innen továbbra is válthatsz.": "When on, other programs (e.g. WSJT-X) cannot change the mode. You can still change it here.", "Adásidő-korlát (másodperc)": "TX time limit (seconds)", "Mentés": "Save", "Kapcsolat": "Connection", "A rádió menübeállításai": "Radio menu settings", "Menük újraolvasása": "Read menus again", "Ezeket a rádión állítsd át, a program most csak olvassa őket.": "Change these on the radio; the program only reads them here.", "Napló": "Log", "Adás: tartsd nyomva": "Transmit: hold", "FT-891 vezérlő": "FT-891 control", "PIN-kód": "PIN", "A kódot a program indításkor kiírja a gép terminálablakába.": "The program prints the PIN in the terminal window when it starts.", "Belépés": "Log in"};
+const DICT={"Nincs kapcsolat a géppel, újracsatlakozás folyamatban.": "No connection to the computer, reconnecting.", "Zár": "Lock", "VFO A frekvencia": "VFO A frequency", "Teljesítmény": "Power", "Lefelé hangolás": "Tune down", "Hangolószalag: húzd oldalra, vagy használd a nyilakat": "Tuning strip: drag sideways or use the arrow keys", "Felfelé hangolás": "Tune up", "Hangolási lépés": "Tuning step", "Beírás": "Enter", "Vízesés": "Waterfall", "Kattintás: hangolás": "Click: tune", "Hang": "Audio", "Mikrofon": "Mic", "Gép hangereje": "Computer volume", "Mikrofonszint": "Mic level", "Rádió bekapcsolása": "Power on radio", "Vízesés, kattintásra hangol": "Waterfall, click to tune", "Frekvencia MHz-ben, pl. 14.074": "Frequency in MHz, e.g. 14.074", "Hangolás": "Tune", "Üzem": "Operate", "Vétel": "Receive", "Szintek": "Levels", "Menü": "Menu", "Memória": "Memory", "Beállítás": "Settings", "Oldalsáv": "Sideband", "Automatikus": "Automatic", "Mód": "Mode", "Sáv": "Band", "Be": "On", "Nullázás": "Clear", "Áteresztősáv": "Passband", "Szűrőszélesség": "Filter width", "Szélesség": "Width", "Finomhangolás": "Fine tuning", "Zajcsökkentés": "Noise reduction", "Zajzár (NB)": "Noise blanker (NB)", "Bemenet": "Input", "Előerősítő": "Preamp", "Tárcsazár": "Dial lock", "Ki": "Off", "Gyors": "Fast", "Közép": "Mid", "Lassú": "Slow", "Adás": "Transmit", "Processzor": "Processor", "Mikrofon-EQ": "Mic EQ", "Mikrofon-EQ beállítása": "Mic EQ settings", "Normál": "Normal", "Processzorral": "With processor", "Az EQ-változások még nincsenek a rádióban": "EQ changes are not in the radio yet", "Írás a rádióba": "Write to radio", "Elvetés": "Discard", "A görbe közelítő, a tényleges hangot adás közben hallgasd vissza.": "The curve is approximate; listen to the real sound while transmitting.", "Profilok": "Profiles", "Új profil neve": "New profile name", "Csoport mentése profilként": "Save group as profile", "Menük": "Menus", "Keresés névben vagy leírásban": "Search name or description", "Csoport": "Group", "Beolvasás": "Read all", "Áttekintés": "Review", "Mentések": "Backups", "Minden írás előtt automatikusan mentés készül, az utolsó 20 marad meg.": "A backup is made before every write; the last 20 are kept.", "CSV letöltése": "Download CSV", "CSV betöltése": "Load CSV", "Üresek mutatása": "Show empty", "A rádió CAT-parancsaival csatornát törölni nem lehet, csak felülírni. A kihangsúlyozott sorok még nincsenek a rádióban.": "Channels cannot be deleted over CAT, only overwritten. Highlighted rows are not in the radio yet.", "Figyelés": "Listen", "SSTV-kép": "SSTV picture", "Kézi indítás, ha az elejét nem fogta a program": "Manual start, if the start of the picture was missed", "SSTV-mód": "SSTV mode", "Indítás": "Start", "Leállítás": "Stop", "Hallgasd az SSTV-frekvenciát, például a 14,230 MHz-et USB-n. A hangkártyát a Beállítás fülön választhatod ki. Adás közben a vétel leáll.": "Tune to an SSTV frequency, for example 14.230 MHz USB. Choose the sound card on the Settings tab. Reception stops while transmitting.", "Mentett képek": "Saved pictures", "Rádió": "Radio", "Rádió kikapcsolása": "Power off radio", "Hangkártya": "Sound card", "Nincs kiválasztva": "Not selected", "Ez a vízesés, a hang és a mikrofon eszköze. Ha a PSK- vagy SSTV-program is használja, a dsnoop kezdetű eszközt válaszd.": "Used for the waterfall, audio and microphone. If a PSK or SSTV program uses it too, choose the device starting with dsnoop.", "PTT módja": "PTT method", "PTT-teszt": "PTT test", "Teszt: 1 mp adás": "Test: 1 s transmit", "A Mikrofon gombbal a gép vagy a telefon hangja megy adásba. Enélkül az adásgomb a rádió saját hangbemenetét kapcsolja adásba.": "With the Mic button on, the computer or phone microphone is transmitted. Without it, the transmit button keys the radio with its own audio input.", "Külső programok": "Other programs", "Módzár": "Mode lock", "Bekapcsolva a külső programok (pl. WSJT-X) nem válthatnak módot. Innen továbbra is válthatsz.": "When on, other programs (e.g. WSJT-X) cannot change the mode. You can still change it here.", "Adásidő-korlát (másodperc)": "TX time limit (seconds)", "Mentés": "Save", "Kapcsolat": "Connection", "A rádió menübeállításai": "Radio menu settings", "Menük újraolvasása": "Read menus again", "Ezeket a rádión állítsd át, a program most csak olvassa őket.": "Change these on the radio; the program only reads them here.", "Napló": "Log", "Adás: tartsd nyomva": "Transmit: hold", "FT-891 vezérlő": "FT-891 control", "PIN-kód": "PIN", "A kódot a program indításkor kiírja a gép terminálablakába.": "The program prints the PIN in the terminal window when it starts.", "Belépés": "Log in", "DX-cluster spotok ezen a sávon": "DX cluster spots on this band", "Szöveg": "Text", "Írd be, Enterrel küldöd": "Type here, Enter sends", "Küldés": "Send", "Az ellenállomás hívójele ({DX})": "Other station's callsign ({DX})", "Tárolt üzenetek (F1–F8)": "Stored messages (F1–F8)", "Üzenetek szerkesztése": "Edit messages", "Üzenetek mentése": "Save messages", "Sebesség": "Speed", "A szöveget a rádió saját billentyűzője adja: a program a rádió 1. CW-memóriájába tölti, majd lejátssza, ezért az ott tárolt szöveg felülíródik. A {MY} a Beállításban megadott hívójeled, a {DX} a fenti mező.": "The radio's own keyer sends the text: the program loads it into the radio's CW memory 1 and plays it, so the text stored there is overwritten. {MY} is your callsign from Settings, {DX} is the field above.", "Hívójel": "Callsign", "DX-cluster": "DX cluster", "cím:port": "host:port", "A cluster telnetes címe, például dxc.ve7cc.net:23. Bejelentkezéskor a hívójeledet küldi a program.": "The telnet address of the cluster, for example dxc.ve7cc.net:23. The program logs in with your callsign.", "Telepítés": "Install", "Telepítés alkalmazásként": "Install as app", "A felület ikonként kerül a kezdőképernyőre, és böngészősáv nélkül nyílik meg.": "The interface gets an icon on the home screen and opens without the browser bar."};
 if(EN){document.title=DICT[document.title]||document.title;
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
   while((n=w.nextNode())){const t=n.nodeValue.trim();if(t&&DICT[t])n.nodeValue=n.nodeValue.replace(t,DICT[t])}
@@ -589,7 +645,7 @@ function render(s){
   $("mlock").classList.toggle("on",!!s.mode_lock);$("mlock").textContent=s.mode_lock?L("Módzár bekapcsolva","Mode lock on"):L("Módzár kikapcsolva","Mode lock off");
   if(document.activeElement!==$("txmax"))$("txmax").value=s.tx_max;
   const p=$("ptt");p.disabled=!c;
-  renderSstv(s);renderMic(s);$("pwrq").hidden=c;$("pwr").textContent=c?L("Rádió kikapcsolása","Power off radio"):L("Rádió bekapcsolása","Power on radio");
+  renderSstv(s);renderMic(s);renderCw(s);renderCfg(s);if(s.fa!==Dx.fa||s.md!==Dx.md){Dx.fa=s.fa;Dx.md=s.md;renderDx()}$("pwrq").hidden=c;$("pwr").textContent=c?L("Rádió kikapcsolása","Power off radio"):L("Rádió bekapcsolása","Power on radio");
   $("httpsh").textContent=s.tls_port&&location.protocol==="http:"?L("Telefon mikrofonjához ezt a címet nyisd meg: ","For the phone microphone open: ")+`https://${location.hostname}:${s.tls_port}`:"";
   $("jobw").hidden=!s.job_n;
   if(s.job_n){$("jobt").textContent=`${s.job}: ${s.job_i} / ${s.job_n}`;$("jobb").style.width=(s.job_i/s.job_n*100)+"%"}
@@ -866,7 +922,7 @@ function renderPass(s){
   $("pbn").style.display=s.notch_on?"":"none";$("pbn").setAttribute("x1",s.notch_hz/10);$("pbn").setAttribute("x2",s.notch_hz/10);
   $("pbc").style.display=s.cont_on?"":"none";$("pbc").setAttribute("x1",s.cont/10);$("pbc").setAttribute("x2",s.cont/10);
 }
-function setWf(on){S.wf=on;$("wfon").classList.toggle("on",on);$("wfw").hidden=!on;$("wfmsg").hidden=!on||!S.st.wf_status;send("wf "+(on?1:0));
+function setWf(on){S.wf=on;setTimeout(renderDx,0);$("wfon").classList.toggle("on",on);$("wfw").hidden=!on;$("wfmsg").hidden=!on||!S.st.wf_status;send("wf "+(on?1:0));
   try{localStorage.setItem("wf",on?"1":"0")}catch(e){}
   if(on&&!S.st.wf_dev)pickDev()}
 async function pickDev(){
@@ -880,6 +936,78 @@ $("wf").addEventListener("click",e=>{
   const target="37".includes(s.md||"x")?(s.pitch||700):fam()===2?1500:300;
   const d=(hz-target)*(s.lower?-1:1);setFa(Math.round((curFa()+d)/10)*10)});
 $("adev").onchange=e=>{if(e.target.value)send("wfdev "+e.target.value)};
+
+/* --- DX-cluster --- */
+const Dx={l:[],st:"",at:0,fa:0,md:""};
+function bandOf(f){const b=BANDS.find(([,,lo,hi])=>f>=lo*1e6&&f<=hi*1e6);return b?[b[2]*1e6,b[3]*1e6]:[f-150000,f+150000]}
+/* a spot hangfrekvenciája a vízesésen: CW-ben a hangmagasságra eső jel */
+function spotHz(f){const s=S.st,cw="37".includes(s.md||"x");return (f-curFa())*(s.lower?-1:1)+(cw?(s.pitch||700):0)}
+function spotTune(f){setFa(fam()===2&&!"37".includes(S.st.md||"x")?f-1500:f)}
+function renderDx(){
+  const fa=S.st.fa||0,[lo,hi]=bandOf(fa),now=(Date.now()-Dx.at)/1000;
+  const l=Dx.l.filter(x=>x.f>=lo&&x.f<=hi).sort((a,b)=>a.f-b.f),w=$("dxl");
+  w.innerHTML=l.map(x=>`<button class="dx${Math.abs(x.f-fa)<500?" here":""}" data-f="${x.f}" title="${esc(x.d)}"><b>${(x.f/1000).toFixed(1)}</b><span>${esc(x.c)}</span><i>${esc(x.i)}</i><small>${Math.round((x.a+now)/60)}′</small></button>`).join("");
+  const on=S.st.cluster_on;
+  $("dxh").textContent=!on?L("A DX-cluster ki van kapcsolva. A Beállítás fülön kapcsolhatod be.","The DX cluster is off. Turn it on on the Settings tab."):
+    l.length?Dx.st:Dx.st+" · "+L("ezen a sávon most nincs spot","no spots on this band now");
+  const o=$("wfdx");o.innerHTML="";
+  if(S.wf)Dx.l.forEach(x=>{const hz=spotHz(x.f);if(hz>40&&hz<2960){const e=document.createElement("span");e.textContent=x.c;e.style.left=(hz/3000*100)+"%";o.append(e)}});
+}
+$("dxl").addEventListener("click",e=>{const b=e.target.closest(".dx");if(b)spotTune(+b.dataset.f)});
+setInterval(()=>{if(Dx.l.length)renderDx()},30000);
+
+/* --- beállítások: hívójel, cluster, telepítés --- */
+function renderCfg(s){
+  const f=(id,v)=>{const e=$(id);if(document.activeElement!==e&&e.dataset.v!==v){e.value=v;e.dataset.v=v}};
+  f("mycall",s.call||"");f("clhost",s.cluster||"");
+  $("clon").classList.toggle("on",!!s.cluster_on);$("clon").textContent=s.cluster_on?L("Be","On"):L("Ki","Off");
+  $("clst").textContent=s.dx_status||"";
+}
+$("mycallset").onclick=()=>{send("call "+$("mycall").value.trim().toUpperCase());note(L("Hívójel mentve.","Callsign saved."))};
+$("clset").onclick=()=>{send("cluster "+$("clhost").value.trim());note(L("A cluster címe mentve.","Cluster address saved."))};
+$("clon").onclick=()=>{if(!S.st.call&&!S.st.cluster_on){note(L("Előbb add meg a hívójeledet.","Enter your callsign first."),1);return}send("clusteron "+(S.st.cluster_on?0:1))};
+let instEv=null;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();instEv=e;$("instw").hidden=false});
+$("inst").onclick=async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;$("instw").hidden=true};
+if("serviceWorker" in navigator&&isSecureContext)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+
+/* --- CW-szöveg --- */
+const Cw={edit:false};
+function cwExpand(t){return t.replace(/\{MY\}/gi,S.st.call||"").replace(/\{DX\}/gi,$("cwdx").value.trim().toUpperCase())}
+function cwSend(t){
+  if(/\{MY\}/i.test(t)&&!S.st.call){note(L("Add meg a hívójeledet a Beállítás fülön.","Enter your callsign on the Settings tab."),1);return}
+  if(/\{DX\}/i.test(t)&&!$("cwdx").value.trim()){note(L("Írd be az ellenállomás hívójelét.","Enter the other station's callsign."),1);$("cwdx").focus();return}
+  t=cwExpand(t).trim();if(t)send("cw "+t)}
+function renderCw(s){
+  const cw="37".includes(s.md||"x"),w=[];
+  if(!cw)w.push(L("CW-szöveget csak CW módban küld a program.","CW text is sent only in CW mode."));
+  if(s.cwmem===1)w.push(L("A 04-07 CW MEMORY 1 menü Üzenet (MESSAGE) állásban van: állítsd Szövegre (TEXT) a Menü fülön.","Menu 04-07 CW MEMORY 1 is set to Message: set it to Text on the Menu tab."));
+  if(cw&&s.bkin===0)w.push(L("A break-in ki van kapcsolva: a rádió csak a hallgatóhangot adja, nem ad adást.","Break-in is off: the radio plays only the sidetone and does not transmit."));
+  $("cwwarn").hidden=!w.length;$("cwwarn").textContent=w.join(" ");
+  $("cwsend").disabled=!cw||!s.connected;
+  $("cwst").textContent=s.cw_busy?(s.cw_left?L(`Küldés… még ${s.cw_left} karakter`,`Sending… ${s.cw_left} characters left`):L("Küldés…","Sending…")):"";
+  $("cwstop").disabled=!s.cw_busy;
+  $("cwbi").classList.toggle("on",s.bkin===1);$("cwbi").textContent=s.bkin===1?L("Break-in: be","Break-in: on"):L("Break-in: ki","Break-in: off");
+  if(document.activeElement!==$("cwks")&&s.wpm){$("cwks").value=s.wpm;$("cwksv").textContent=s.wpm+" WPM"}
+  const key=JSON.stringify(s.cwmsg||[]);
+  if(key!==Cw.key){Cw.key=key;
+    $("cwm").innerHTML=(s.cwmsg||[]).map((m,i)=>`<button class="k" data-i="${i}" ${m?"":"disabled"} title="${esc(m)}"><small>F${i+1}</small>${esc(m)||"–"}</button>`).join("");
+    if(!Cw.edit)$("cwedl").innerHTML=(s.cwmsg||[]).map((m,i)=>`<label for="cwe${i}">F${i+1}</label><input class="txt" id="cwe${i}" maxlength="60" autocapitalize="characters" spellcheck="false" value="${esc(m)}">`).join("")}
+}
+$("cwsend").onclick=()=>{const t=$("cwt").value;if(t.trim()){cwSend(t);$("cwt").value=""}};
+$("cwt").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("cwsend").click()}});
+$("cwstop").onclick=()=>send("cwstop");
+$("cwbi").onclick=()=>send("bi "+(S.st.bkin===1?0:1));
+$("cwks").oninput=e=>{$("cwksv").textContent=e.target.value+" WPM"};
+$("cwks").onchange=e=>send("ks "+e.target.value);
+$("cwm").addEventListener("click",e=>{const b=e.target.closest(".k");if(b)cwSend((S.st.cwmsg||[])[+b.dataset.i]||"")});
+$("cwedit").onclick=()=>{Cw.edit=!Cw.edit;$("cwed").hidden=!Cw.edit;$("cwedit").classList.toggle("on",Cw.edit)};
+$("cwsave").onclick=()=>{(S.st.cwmsg||[]).forEach((m,i)=>{const v=$("cwe"+i).value.trim();if(v!==m)send(`cwmsg ${i+1} ${v}`)});
+  Cw.edit=false;$("cwed").hidden=true;$("cwedit").classList.remove("on");Cw.key="";note(L("Üzenetek mentve.","Messages saved."))};
+document.addEventListener("keydown",e=>{
+  if($("t8").hidden)return;
+  if(e.key==="Escape"&&S.st.cw_busy){send("cwstop");return}
+  const m=/^F([1-8])$/.exec(e.key);if(!m)return;e.preventDefault();cwSend((S.st.cwmsg||[])[+m[1]-1]||"")});
 
 /* --- mikrofon-EQ --- */
 const Eq={base:1501,edit:{}};
@@ -918,6 +1046,7 @@ function connect(){
   ws.onopen=()=>{$("link").hidden=true;if(S.wf)send("wf 1");if(Au.rx)send("rx 1");if(S.tab==="t7"){Sv.id=-1;send("sview 1")}};
   ws.onmessage=e=>{if(typeof e.data!=="string"){const a=new Uint8Array(e.data);if(a[0]===1)wfRow(a.subarray(1));else if(a[0]===2)rxPlay(a.subarray(1));else if(a[0]===3)ssLine(a.subarray(1));return}const m=JSON.parse(e.data);
     if(m.t==="s")render(m);
+    else if(m.t==="dx"){Dx.l=m.dx.spots;Dx.st=m.dx.status;Dx.at=Date.now();renderDx()}
     else if(m.t==="log"){const l=$("log"),end=l.scrollTop+l.clientHeight>=l.scrollHeight-8;l.textContent=m.l.join("\n");if(end)l.scrollTop=l.scrollHeight}};
   ws.onclose=()=>{S.pttOff();$("link").hidden=false;$("ptt").disabled=true;setTimeout(start,1500)};
 }

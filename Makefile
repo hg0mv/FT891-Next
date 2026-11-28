@@ -8,7 +8,7 @@ ifeq ($(HAVE_SSL),1)
 CFLAGS  += -DHAVE_SSL
 LDFLAGS += -lssl -lcrypto
 endif
-SRC = src/main.c src/util.c src/compat.c src/serial.c src/rig.c src/rigsrv.c src/web.c src/menu.c src/audio.c src/sstv.c
+SRC = src/main.c src/util.c src/compat.c src/serial.c src/dx.c src/rig.c src/rigsrv.c src/web.c src/menu.c src/audio.c src/sstv.c
 OBJ = $(SRC:.c=.o)
 
 ft891ctl: $(OBJ)

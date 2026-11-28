@@ -1,6 +1,7 @@
 /* Webes felület: HTTP + WebSocket, PIN-védelemmel */
 #include "ft891ctl.h"
 #include "net.h"
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,8 +24,25 @@ static __thread SSL *cur_ssl;
 #define PAGE_SECTION ".section .rodata\n"
 #endif
 __asm__(PAGE_SECTION ".global page_start\npage_start:\n.incbin \"web/index.html\"\n"
-        ".global page_end\npage_end:\n.byte 0\n.text\n");
-extern const char page_start[], page_end[];
+        ".global page_end\npage_end:\n.byte 0\n"
+        ".global icon192_start\nicon192_start:\n.incbin \"web/icon-192.png\"\n.global icon192_end\nicon192_end:\n"
+        ".global icon512_start\nicon512_start:\n.incbin \"web/icon-512.png\"\n.global icon512_end\nicon512_end:\n.text\n");
+extern const char page_start[], page_end[], icon192_start[], icon192_end[], icon512_start[], icon512_end[];
+
+/* Telefonra telepíthető alkalmazás (PWA): leíró és egy egyszerű service worker */
+static const char MANIFEST[] =
+    "{\"name\":\"FT891 Next\",\"short_name\":\"FT-891\",\"start_url\":\"/\",\"scope\":\"/\","
+    "\"display\":\"standalone\",\"orientation\":\"any\",\"background_color\":\"#30353a\",\"theme_color\":\"#30353a\","
+    "\"icons\":[{\"src\":\"/icon-192.png\",\"sizes\":\"192x192\",\"type\":\"image/png\",\"purpose\":\"any maskable\"},"
+    "{\"src\":\"/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\",\"purpose\":\"any maskable\"}]}";
+/* A lapot hálózatról kérjük; ha a gép nem érhető el, a legutóbbi példányt mutatjuk */
+static const char SW_JS[] =
+    "self.addEventListener('install',e=>{self.skipWaiting()});\n"
+    "self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});\n"
+    "self.addEventListener('fetch',e=>{const u=new URL(e.request.url);\n"
+    " if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname!=='/')return;\n"
+    " e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open('ft891').then(x=>x.put('/',c));return r})\n"
+    "  .catch(()=>caches.match('/')))});\n";
 
 #define MAX_WEB 8
 #define TOKENS 16
@@ -77,7 +95,7 @@ static int send_all(int fd, const void *b, size_t n) {
 
 static const char SEC[] =
     "X-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
-    "Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; "
     "connect-src 'self' ws: wss:; img-src 'self' data:; base-uri 'none'; form-action 'none'\r\n";
 
 static void reply(int fd, const char *status, const char *type, const char *extra,
@@ -187,13 +205,14 @@ static void do_login(const conn_t *c, const req_t *r) {
 
 /* --- JSON állapot --- */
 static size_t jstr(char *o, size_t cap, const char *k, const char *v) {
-    size_t n = (size_t)snprintf(o, cap, "\"%s\":\"", k);
+    /* k == NULL: csak az idézőjeles érték, vessző nélkül (tömbelemhez) */
+    size_t n = k ? (size_t)snprintf(o, cap, "\"%s\":\"", k) : (size_t)snprintf(o, cap, "\"");
     for (; *v && n + 8 < cap; v++) {
         unsigned char ch = (unsigned char)*v;
         if (ch == '"' || ch == '\\') { o[n++] = '\\'; o[n++] = (char)ch; }
         else if (ch >= 0x20) o[n++] = (char)ch;
     }
-    n += (size_t)snprintf(o + n, cap - n, "\",");
+    n += (size_t)snprintf(o + n, cap - n, k ? "\"," : "\"");
     return n;
 }
 
@@ -224,6 +243,17 @@ static int state_json(char *o, size_t cap) {
     { int pm, ml, tm; char dev[128];
       rig_cfg_get(&pm, &ml, &tm, dev, sizeof dev);
       I("ptt_method", pm); I("mode_lock", ml); I("tx_max", tm); T("wf_dev", dev); }
+    I("wpm", s.wpm); I("bkin", s.bkin); I("cwmem", s.cwmem); I("cw_busy", s.cw_busy); I("cw_left", s.cw_left);
+    { char st[160]; dx_status(st, sizeof st); T("dx_status", st); I("dx_seq", dx_seq());
+      pthread_mutex_lock(&g_cfg_mx);
+      T("call", g_cfg.call); T("cluster", g_cfg.cluster); I("cluster_on", g_cfg.cluster_on);
+      n += (size_t)snprintf(o + n, cap - n, "\"cwmsg\":[");
+      for (int i = 0; i < 8; i++) {
+          n += (size_t)snprintf(o + n, cap - n, "%s", i ? "," : "");
+          n += jstr(o + n, cap - n, NULL, g_cfg.cwmsg[i]);
+      }
+      n += (size_t)snprintf(o + n, cap - n, "],");
+      pthread_mutex_unlock(&g_cfg_mx); }
     I("drops", s.ptt_drops); I("timeouts", s.timeouts); I("frames", s.poll_cnt);
     T("job", s.job); I("job_i", s.job_i); I("job_n", s.job_n); I("data_seq", s.data_seq);
     I("notice_seq", s.notice_seq); I("notice_bad", s.notice_bad); T("notice", s.notice);
@@ -254,6 +284,15 @@ static int ws_send_bin(int fd, int type, const uint8_t *d, size_t n) {
     f[0] = 0x82; f[1] = 126; f[2] = (uint8_t)(t >> 8); f[3] = (uint8_t)t; f[4] = (uint8_t)type;
     memcpy(f + 5, d, n);
     return send_all(fd, f, n + 5);
+}
+
+/* A parancsszó utáni szöveg, sorvég nélkül */
+static const char *arg_text(char *line) {
+    char *p = line;
+    while (*p && *p != ' ') p++;
+    while (*p == ' ') p++;
+    p[strcspn(p, "\r\n")] = 0;
+    return p;
 }
 
 static void ws_cmd(char *line, int slot, int *wf, int *rx) {
@@ -309,13 +348,37 @@ static void ws_cmd(char *line, int slot, int *wf, int *rx) {
     else if (!strcmp(v, "memrecall") && k >= 2) rig_post(OP_MEM_RECALL, a, 0);
     else if (!strcmp(v, "modelock") && k >= 2) rig_set_mode_lock((int)a);
     else if (!strcmp(v, "txmax") && k >= 2) rig_set_tx_max((int)a);
+    else if (!strcmp(v, "ks") && k >= 2) rig_post(OP_KEY_SPEED, a, 0);
+    else if (!strcmp(v, "bi") && k >= 2) rig_post(OP_BKIN, a != 0, 0);
+    else if (!strcmp(v, "cwstop")) rig_cw_stop();
+    else if (!strcmp(v, "cw")) rig_cw_send(arg_text(line));
+    else if (!strcmp(v, "call")) {
+        char cs[16];
+        snprintf(cs, sizeof cs, "%s", arg_text(line));
+        for (char *p = cs; *p; p++) *p = (char)toupper((unsigned char)*p);
+        cfg_set_text(g_cfg.call, sizeof g_cfg.call, cs);
+        dx_restart();
+        rig_bump_only();
+    }
+    else if (!strcmp(v, "cluster")) { cfg_set_text(g_cfg.cluster, sizeof g_cfg.cluster, arg_text(line)); dx_restart(); rig_bump_only(); }
+    else if (!strcmp(v, "clusteron") && k >= 2) {
+        pthread_mutex_lock(&g_cfg_mx); g_cfg.cluster_on = a != 0; pthread_mutex_unlock(&g_cfg_mx);
+        config_save(); dx_restart(); rig_bump_only();
+    }
+    else if (!strcmp(v, "cwmsg") && k >= 2 && a >= 1 && a <= 8) {
+        const char *t = arg_text(line);       /* "cwmsg 3 szöveg": a szám utáni rész */
+        while (*t && *t != ' ') t++;
+        while (*t == ' ') t++;
+        cfg_set_text(g_cfg.cwmsg[a - 1], sizeof g_cfg.cwmsg[0], t);
+        rig_bump_only();
+    }
 }
 
 static void ws_loop(int fd, int slot) {
-    static __thread char out[7500];
+    static __thread char out[14000];
     uint8_t in[1024];
     size_t have = 0;
-    unsigned sent_seq = 0, sent_log = 0, wf_seq = 0, rx_cur = 0;
+    unsigned sent_seq = 0, sent_log = 0, sent_dx = 0, wf_seq = 0, rx_cur = 0;
     int wf = 0, rx = 0, sid = 0, sln = 0, sview = 0;
     uint8_t wbuf[WF_BINS], rbuf[RX_CHUNK], sbuf[2420];
     int first = 1;
@@ -335,6 +398,17 @@ static void ws_loop(int fd, int slot) {
             if (first || l != sent_log) {
                 int n = log_copy_json(out, sizeof out, &sent_log);
                 if (ws_send(fd, out, (size_t)n)) break;
+            }
+            unsigned d = dx_seq();
+            if (first || d != sent_dx) {
+                sent_dx = d;
+                sb_t b = {0};
+                sb_add(&b, "{\"t\":\"dx\",\"dx\":");
+                dx_json(&b);
+                sb_add(&b, "}");
+                int e = b.p ? ws_send(fd, b.p, b.n < 65000 ? b.n : 0) : 0;
+                free(b.p);
+                if (e) break;
             }
             first = 0;
         }
@@ -601,6 +675,14 @@ static void *conn_main(void *p) {
             } else
                 reply_txt(c.fd, "500 Internal Server Error", "out of memory");
         }
+        else if (!strcmp(path, "/manifest.webmanifest"))
+            reply(c.fd, "200 OK", "application/manifest+json", NULL, MANIFEST, sizeof MANIFEST - 1);
+        else if (!strcmp(path, "/sw.js"))
+            reply(c.fd, "200 OK", "text/javascript", NULL, SW_JS, sizeof SW_JS - 1);
+        else if (!strcmp(path, "/icon-192.png"))
+            reply(c.fd, "200 OK", "image/png", NULL, icon192_start, (size_t)(icon192_end - icon192_start));
+        else if (!strcmp(path, "/icon-512.png"))
+            reply(c.fd, "200 OK", "image/png", NULL, icon512_start, (size_t)(icon512_end - icon512_start));
         else if (!strcmp(path, "/api/whoami")) {
             char b[64];
             int l = snprintf(b, sizeof b, "{\"auth\":%s,\"lang\":\"%s\"}", authed(&c, r) ? "true" : "false", g_cfg.lang_en ? "en" : "hu");
@@ -613,7 +695,7 @@ static void *conn_main(void *p) {
         else if (!strcmp(path, "/api/state")) {
             if (!authed(&c, r)) reply_txt(c.fd, "401 Unauthorized", TR("PIN szükséges", "PIN required"));
             else {
-                static __thread char o[7500];
+                static __thread char o[14000];
                 int l = state_json(o, sizeof o);
                 reply(c.fd, "200 OK", "application/json", NULL, o, (size_t)l);
             }

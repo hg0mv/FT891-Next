@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Teljes körű teszt a szimulátorral. Valódi rádiót nem helyettesít. Futtatás: make test"""
-import ast, base64, math, ssl, zlib, http.client, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+import ast, base64, threading, math, ssl, zlib, http.client, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get('FT891CTL', os.path.join(ROOT, 'ft891ctl'))
@@ -677,6 +677,88 @@ def t_language():
         d = {x['id']: x for x in api('/api/menus')[1]['defs']}['0205']
         assert d['desc'] == 'A mérő csúcsértékének megtartása', d
         assert 'lang=hu' in open(s.d + '/cfg/config').read()
+
+@test
+def t_cw_text():
+    """CW-szöveg: csak CW módban, KM1 + KY6 szóhatáron darabolva, sebesség, Stop"""
+    with Stack() as s:
+        w = WS()
+        w.send('mode 1'); wait(lambda: state()['md'] == '2', 3, 'USB')
+        w.send('cw TEST'); wait(lambda: 'CW' in state()['notice'], 3, 'csak CW módban')
+        assert not any(c.startswith('KM') for c in s.cmds())
+        w.send('mode 3'); wait(lambda: state()['md'] == '3', 3, 'CW mód')
+        w.send('ks 60'); wait(lambda: state()['wpm'] == 60 and 'KS060;' in s.cmds(), 3, 'sebesség')
+        w.send('cw cq test de hg0mv this text is longer than fifty chars ok')
+        wait(lambda: 'KY6;' in s.cmds(), 3, 'KM1 és KY6')
+        km = [c for c in s.cmds() if c.startswith('KM1')]
+        assert km[0] == 'KM1CQ TEST DE HG0MV THIS TEXT IS LONGER THAN FIFTY};', km
+        i = s.cmds().index(km[0]); assert s.cmds()[i + 1] == 'KY6;', s.cmds()[i:i + 2]
+        wait(lambda: state()['cw_busy'] == 1 and state()['cw_left'] > 0, 2, 'várakozó szöveg')
+        w.send('cwstop')
+        wait(lambda: 'BI0;' in s.cmds() and state()['cw_left'] == 0, 3, 'Stop: break-in ki')
+        wait(lambda: s.rig()['bi'] == 0, 2, 'rádió: break-in ki')
+        # a betöltött darab vége után a break-in visszakapcsol, és nem megy több szöveg
+        wait(lambda: 'BI1;' in s.cmds(), 12, 'break-in vissza')
+        wait(lambda: state()['cw_busy'] == 0, 3, 'kész')
+        assert len([c for c in s.cmds() if c.startswith('KM1')]) == 1
+        w.close()
+
+def fake_cluster(port, got, spots):
+    ls = socket.socket(); ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    ls.bind(('127.0.0.1', port)); ls.listen(4); ls.settimeout(30)
+    def run():
+        try:
+            c, _ = ls.accept()
+            c.sendall(b'\xff\xfb\x01Hello\r\nPlease enter your call: ')
+            got.append(c.recv(100).decode().strip())
+            for sp in spots: c.sendall((sp + '\r\n').encode())
+            time.sleep(8); c.close()
+        except OSError: pass
+        ls.close()
+    threading.Thread(target=run, daemon=True).start()
+
+@test
+def t_dx_cluster():
+    """DX-cluster: bejelentkezés hívójellel, spotok a WebSocketen, lokátor és idő levágva"""
+    got = []
+    fake_cluster(RIG + 7, got, ['DX de HA5XX-#:    14025.0  DL1ABC       CQ 22 dB 25 WPM                1834Z',
+                                'DX de OK1ZZ:     14195.0  VK2DEF       big signal                     1835Z JO60',
+                                'DX de W1AW:       7012.5  ZL1QRP       CW                             1837Z',
+                                'garbage line', 'DX de X:  notanumber CALL'])
+    with Stack() as s:
+        w = WS()
+        w.send('call hg0mv'); w.send(f'cluster 127.0.0.1:{RIG + 7}'); w.send('clusteron 1')
+        wait(lambda: got == ['HG0MV'], 5, 'bejelentkezés')
+        wait(lambda: state()['dx_status'].startswith('Kapcsolódva'), 3, 'állapot')
+        spots = []
+        end = time.time() + 4
+        while time.time() < end and len(spots) < 3:
+            for op, d in w.frames(.5):
+                if op == 1 and d.startswith(b'{"t":"dx"'): spots = json.loads(d)['dx']['spots']
+        assert len(spots) == 3, spots
+        by = {x['c']: x for x in spots}
+        assert by['DL1ABC']['f'] == 14025000 and by['DL1ABC']['d'] == 'HA5XX-#' and by['DL1ABC']['i'] == 'CQ 22 dB 25 WPM', by
+        assert by['VK2DEF']['i'] == 'big signal' and by['ZL1QRP']['f'] == 7012500, by
+        cfg = open(s.d + '/cfg/config').read()
+        assert 'call=HG0MV' in cfg and 'cluster_on=1' in cfg and f'cluster=127.0.0.1:{RIG + 7}' in cfg
+        w.send('clusteron 0')
+        wait(lambda: state()['dx_status'] == 'Kikapcsolva', 3, 'kikapcsolva')
+        w.close()
+
+@test
+def t_pwa():
+    """Telepíthető alkalmazás: leíró, ikonok, service worker PIN nélkül, CSP engedi"""
+    with Stack():
+        st, d, h = http_req('GET', '/manifest.webmanifest')
+        m = json.loads(d)
+        assert st == 200 and m['display'] == 'standalone' and len(m['icons']) == 2, m
+        for ic in m['icons']:
+            st, d, h = http_req('GET', ic['src'])
+            assert st == 200 and d[:8] == b'\x89PNG\r\n\x1a\n' and h['Content-Type'] == 'image/png'
+        st, d, h = http_req('GET', '/sw.js')
+        assert st == 200 and b'fetch' in d
+        st, d, h = http_req('GET', '/')
+        assert "worker-src 'self'" in h['Content-Security-Policy'] and b'rel="manifest"' in d
 
 bad = [r for r in results if not r[1]]
 print(f'\n{len(results)-len(bad)}/{len(results)} teszt sikeres')

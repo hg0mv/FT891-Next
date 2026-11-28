@@ -24,6 +24,7 @@ static inline void sock_reuse(int s) {
 }
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -43,6 +44,15 @@ static inline void sock_reuse(int s) {
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
 }
 #endif
+static inline void sock_nonblock(int s, int on) {
+#ifdef _WIN32
+    u_long v = (u_long)on;
+    ioctlsocket((SOCKET)s, FIONBIO, &v);
+#else
+    int fl = fcntl(s, F_GETFL, 0);
+    fcntl(s, F_SETFL, on ? fl | O_NONBLOCK : fl & ~O_NONBLOCK);
+#endif
+}
 static inline void sock_nodelay(int s) {
     int one = 1;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const void *)&one, sizeof one);

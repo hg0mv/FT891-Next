@@ -163,6 +163,9 @@ int rig_width_hz(const rig_state_t *s) {
     return f == 6 ? 12000 : 6000;
 }
 
+static void wake(void);
+static void cw_reset(void);
+
 /* --- soros port (a rendszerfüggő rész a serial.c-ben) --- */
 static intptr_t open_port(const char *path, int baud, int rts, int *err) {
     intptr_t h = -1;
@@ -391,6 +394,8 @@ static void handle_frame(const char *f) {
     else if (IS("LK") && n >= 4) FN(FN_LOCK, f[2] == '1');
     else if (IS("PR") && n >= 5) { if (f[2] == '0') FN(FN_PROC, f[3] == '1'); else if (f[2] == '1') FN(FN_EQ, f[3] == '1'); }
     else if (IS("KP") && n >= 5) { int v = 300 + atoi(p) * 10; SET(pitch, v); }
+    else if (IS("KS") && n >= 6) { int v = atoi(p); SET(wpm, v); }
+    else if (IS("BI") && n >= 4) { int v = f[2] == '1'; SET(bkin, v); }
     else if (IS("IS") && n >= 10) {
         int v = atoi(f + 5);
         if (f[4] == '-') v = -v;
@@ -420,6 +425,7 @@ static void handle_frame(const char *f) {
         else if (!strncmp(f, "EX0707", 6)) SET(bfo_cw, v);
         else if (!strncmp(f, "EX0812", 6)) SET(bfo_data, v);
         else if (!strncmp(f, "EX1011", 6)) SET(bfo_rtty, v);
+        else if (!strncmp(f, "EX0407", 6)) SET(cwmem, v);
     }
 }
 
@@ -494,8 +500,8 @@ static int try_connect(void) {
 static const char *const SLOW[] = {
     "MD0;", "AG0;", "RG0;", "SQ0;", "PC;", "MG;", "SH0;", "NA0;", "NR0;", "RL0;", "NB0;",
     "NL0;", "BC0;", "PA0;", "RA0;", "GT0;", "PR0;", "PR1;", "PL;", "ST;", "LK;",
-    "IS0;", "BP00;", "BP01;", "CO00;", "CO01;", "CO02;", "CO03;", "KP;",
-    "EX1107;", "EX0707;", "EX0812;", "EX1011;"};
+    "IS0;", "BP00;", "BP01;", "CO00;", "CO01;", "CO02;", "CO03;", "KP;", "KS;", "BI;",
+    "EX1107;", "EX0707;", "EX0812;", "EX1011;", "EX0407;"};
 #define N_SLOW (int)(sizeof SLOW / sizeof SLOW[0])
 
 static void read_fw(const char *cmd, char *out) {
@@ -529,6 +535,7 @@ static void do_menu_read(void) {
 }
 
 static void after_connect(void) {
+    cw_reset();
     menu_on_connect();
     cat_set(g_cfg.use_ai ? "AI1;" : "AI0;");
     /* Menütérkép: a 11-07 csak akkor SSB BFO, ha van 11-09 (SSB TX BPF).
@@ -839,6 +846,18 @@ static int run_job(const job_t *j) {
         r = mem_recall((int)a);
         query("FA;"); query("MD0;"); query("IF;");
         return r;
+    case OP_KEY_SPEED: {
+        char ks[16];
+        int v = j->a < 4 ? 4 : j->a > 60 ? 60 : (int)j->a;
+        snprintf(ks, sizeof ks, "KS%03d;", v);
+        if (cat_set(ks)) return -1;
+        SET(wpm, v);
+        return 0;
+    }
+    case OP_BKIN:
+        if (cat_set(j->a ? "BI1;" : "BI0;")) return -1;
+        SET(bkin, j->a ? 1 : 0);
+        return 0;
     case OP_POWER:
         if (!a) {
             if (S.keyed || S.tx) { rig_notice(1, TR("Adás közben nem kapcsolom ki a rádiót.", "The radio is not switched off during TX.")); return -1; }
@@ -900,6 +919,129 @@ static void poll_step(long long *next) {
     }
 }
 
+/* --- CW-szöveg: a rádió 1. CW-memóriájába töltjük (KM1), és lejátsszuk (KY6) --- */
+#define CW_CHUNK 49            /* a memória 50 karakter, ebből egy a záró } */
+static char cwq[1024];
+static int  cwq_n, cw_abort, cw_restore = -1;
+static long long cw_until;
+
+/* PARIS-egységek: pont 1, vonás 3, elemköz 1, betűköz 3, szóköz 7 */
+static int cw_units(const char *s) {
+    static const char *const T[] = {
+        "A.-", "B-...", "C-.-.", "D-..", "E.", "F..-.", "G--.", "H....", "I..", "J.---", "K-.-", "L.-..",
+        "M--", "N-.", "O---", "P.--.", "Q--.-", "R.-.", "S...", "T-", "U..-", "V...-", "W.--", "X-..-",
+        "Y-.--", "Z--..", "0-----", "1.----", "2..---", "3...--", "4....-", "5.....", "6-....", "7--...",
+        "8---..", "9----.", "/-..-.", "?..--..", "..-.-.-", ",--..--", "=-...-", "+.-.-.", "--....-"};
+    int u = 0;
+    for (; *s; s++) {
+        if (*s == ' ') { u += 4; continue; }   /* a betűköz 3-mal együtt 7 */
+        for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
+            if (T[i][0] == *s) {
+                for (const char *e = T[i] + 1; *e; e++) u += (*e == '.' ? 1 : 3) + 1;
+                u += 2;
+                break;
+            }
+    }
+    return u;
+}
+
+int rig_cw_send(const char *text) {
+    char clean[sizeof cwq];
+    size_t k = 0;
+    for (const char *p = text; *p && k < sizeof clean - 1; p++) {
+        char c = (char)toupper((unsigned char)*p);
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+        if (!(isalnum((unsigned char)c) || strchr(" /?.,=+-", c))) continue;
+        if (c == ' ' && (!k || clean[k - 1] == ' ')) continue;
+        clean[k++] = c;
+    }
+    while (k && clean[k - 1] == ' ') k--;
+    clean[k] = 0;
+    if (!k) return -1;
+    LOCK();
+    int cw = S.md == '3' || S.md == '7', msg = S.cwmem == 1, conn = S.connected;
+    if (!conn || !cw || msg) {
+        UNLOCK();
+        if (!conn) rig_notice(1, "%s", TR("Nincs kapcsolat a rádióval.", "No connection to the radio."));
+        else if (!cw) rig_notice(1, "%s", TR("CW-szöveget csak CW módban küldök.", "CW text is sent only in CW mode."));
+        else rig_notice(1, "%s", TR("A 04-07 CW MEMORY 1 menü legyen Szöveg (TEXT), különben a rádió nem a szöveget adja.",
+                                    "Set menu 04-07 CW MEMORY 1 to Text, otherwise the radio does not send the text."));
+        return -1;
+    }
+    size_t room = sizeof cwq - 1 - (size_t)cwq_n;
+    if (k + 1 > room) { UNLOCK(); rig_notice(1, "%s", TR("Túl hosszú a várakozó CW-szöveg.", "Too much CW text is waiting.")); return -1; }
+    if (cwq_n) cwq[cwq_n++] = ' ';
+    memcpy(cwq + cwq_n, clean, k);
+    cwq_n += (int)k;
+    cwq[cwq_n] = 0;
+    S.cw_busy = 1;
+    S.cw_left = cwq_n;
+    S.seq++;
+    UNLOCK();
+    wake();
+    return 0;
+}
+
+void rig_cw_stop(void) {
+    LOCK();
+    cwq_n = 0;
+    cwq[0] = 0;
+    if (now_ms() < cw_until) cw_abort = 1;   /* a már betöltött darabot a break-in kikapcsolása állítja meg */
+    S.cw_left = 0;
+    S.seq++;
+    UNLOCK();
+    wake();
+}
+
+static void cw_reset(void) {
+    LOCK();
+    cwq_n = 0; cw_abort = 0; cw_restore = -1; cw_until = 0;
+    S.cw_busy = 0; S.cw_left = 0; S.seq++;
+    UNLOCK();
+}
+
+static void cw_step(void) {
+    long long t = now_ms();
+    char chunk[CW_CHUNK + 1] = "";
+    LOCK();
+    int abort = cw_abort, restore = -1;
+    cw_abort = 0;
+    if (abort && cw_restore < 0) cw_restore = S.bkin;
+    if (cw_restore >= 0 && t >= cw_until && !abort) { restore = cw_restore; cw_restore = -1; }
+    int go = cwq_n > 0 && t >= cw_until && !S.keyed && cw_restore < 0;
+    if (go) {
+        int n = cwq_n <= CW_CHUNK ? cwq_n : CW_CHUNK;
+        if (n < cwq_n) {                      /* szóhatáron vágunk, ha lehet */
+            int sp = n;
+            while (sp > 0 && cwq[sp] != ' ') sp--;
+            if (sp > 0) n = sp;
+        }
+        memcpy(chunk, cwq, (size_t)n);
+        chunk[n] = 0;
+        while (n < cwq_n && cwq[n] == ' ') n++;
+        memmove(cwq, cwq + n, (size_t)(cwq_n - n) + 1);
+        cwq_n -= n;
+        S.cw_left = cwq_n;
+        S.seq++;
+    }
+    int wpm = S.wpm >= 4 ? S.wpm : 20;
+    int busy = cwq_n > 0 || t < cw_until || go;
+    if (S.cw_busy != busy) { S.cw_busy = busy; S.seq++; }
+    UNLOCK();
+    if (abort) { cat_set("BI0;"); SET(bkin, 0); }
+    if (restore == 1) { cat_set("BI1;"); SET(bkin, 1); }
+    if (!go) return;
+    /* a lejátszás végét előre beállítjuk, hogy a Stop a küldés alatt is hasson */
+    long long dur = (long long)cw_units(chunk) * 1200 / wpm + 300 + 2 * POST_WRITE_MS;
+    LOCK(); cw_until = now_ms() + dur; UNLOCK();
+    char cmd[CW_CHUNK + 8];
+    snprintf(cmd, sizeof cmd, "KM1%s};", chunk);
+    if (cat_set(cmd) || cat_set("KY6;")) {
+        LOCK(); cwq_n = 0; cw_until = 0; S.cw_left = 0; S.cw_busy = 0; S.seq++; UNLOCK();
+        return;
+    }
+}
+
 static void *cat_main(void *arg) {
     (void)arg;
     long long next = 0;
@@ -920,6 +1062,8 @@ static void *cat_main(void *arg) {
         drain_wake();
         service_ptt();
         run_jobs(0);
+        if (fd < 0) continue;
+        cw_step();
         if (fd < 0) continue;
         poll_step(&next);
         if (fd < 0) continue;
@@ -971,6 +1115,7 @@ void rig_job(const char *name, int i, int n) {
 /* --- külső felület --- */
 void rig_start(void) {
     S.bfo_ssb = S.bfo_cw = S.bfo_data = S.bfo_rtty = -1;
+    S.cwmem = -1;
     snprintf(S.status, sizeof S.status, "%s", TR("Indítás", "Starting"));
     ser_wake_init();
     pthread_create(&cat_th, NULL, cat_main, NULL);
